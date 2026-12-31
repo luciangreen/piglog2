@@ -11,16 +11,18 @@ to `concurrent/3`, they always run concurrently when the generated code executes
 There is no runtime profitability check, no adaptive scheduler, and no fallback to
 sequential execution based on measured runtime.
 
-### No Semantic Equivalence Verification
+### Equivalence is proved only with `piglog_write_proved/2`
 
-Piglog 2 does not prove that the concurrent version is semantically equivalent to
-the sequential original. It relies on:
-- User declarations of thread-safety and determinism
-- Static classification of built-in predicates
-- Analysis of variable flow to detect dependencies
+`piglog_output/1`, `piglog_write/2` and `piglog_run/2` do not prove that the
+concurrent version is equivalent to the sequential original. They rely on
+user declarations, the static classification of built-ins, and variable flow.
 
-If user declarations are wrong (e.g., marking a non-deterministic predicate as
-deterministic), the generated code may produce incorrect results.
+`piglog_write_proved/2` does prove it, clause by clause, and keeps the source
+clause wherever it can't (see [docs/proof_rules.md](docs/proof_rules.md)).
+Its claims hold for calls where no grouped goal raises an exception. They rest
+on any `piglog_mode`, `piglog_deterministic` and `piglog_terminates`
+declarations they list: if a declaration is wrong, so may be the claim.
+`concurrent_maplist` conversions are not covered.
 
 ### No Mode Analysis
 

@@ -23,3 +23,4 @@ run_all_tests :-
 :- consult(test_transform).
 :- consult(test_repl).
 :- consult(test_generated).
+:- consult(test_proof).

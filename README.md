@@ -114,6 +114,44 @@ report(Source, Report) :-
 
 ---
 
+## Proofs of equivalence
+
+`piglog_write_proved/2` writes the converted program and a proof beside it.
+For each converted clause, the proof checker (`piglog2_proof.pl`, which does
+not use the converter's own analysis) derives one claim:
+
+| Claim | Meaning |
+| --- | --- |
+| `same_answers` | the same answers in the same order, and failure in the same cases |
+| `same_answers_if_terminating` | the same, whenever both versions terminate |
+| `answer_subset` | every answer of the converted clause is an answer of the source clause |
+
+All three hold for calls in which no grouped goal raises an exception. A
+conversion whose goals are not pure, or share an unbound variable, gets no
+claim: the source clause is kept and the step is recorded as
+`reverted(Reason)`.
+
+```prolog
+?- piglog_write_proved(file('examples/analyse_document.pl'), 'out.pl').
+Piglog 2: written out.pl and out.pl.proof (proof checked)
+?- piglog_proof_check('examples/analyse_document.pl', 'out.pl', 'out.pl.proof').
+?- piglog_proof_report(file('my_program.pl')).
+clause 1 (report/2): converted(same_answers,[])
+```
+
+A claim lists the declarations it rests on, for example `mode(p(+, -))`. Two
+new kinds of declaration help the proof: `:- piglog_terminates(p/2).` when
+the termination rules (structural recursion, or counting an integer down)
+can't show it, and the existing `:- piglog_deterministic(p/2).`
+
+The theorem, its proof and every rule are in
+[docs/proof_rules.md](docs/proof_rules.md). `swipl io/ios.pl check` re-runs
+200 recorded runs (10 programs × 20 inputs). Each records the claim and the
+answers of both versions, and the check fails if any verdict contradicts its
+claim.
+
+---
+
 ## Running Tests
 
 ```bash
@@ -128,6 +166,7 @@ swipl -t halt -g "
   consult('tests/test_transform'),
   consult('tests/test_repl'),
   consult('tests/test_generated'),
+  consult('tests/test_proof'),
   run_tests"
 ```
 
@@ -157,7 +196,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for details.
 ## Limitations
 
 - No mode analysis: variables in clause heads may be misclassified as inputs even when unbound
-- No semantic equivalence verification
+- Equivalence is proved only by `piglog_write_proved/2` (see below)
 - Cuts prevent concurrent grouping of surrounding sections
 - Generated code requires SWI-Prolog (uses `concurrent/3` from `library(thread)`)
 - `concurrent/3` goals must be truly independent (no shared unbound output variables)
