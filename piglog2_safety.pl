@@ -25,6 +25,7 @@
     piglog_cost/2,
     piglog_long/1,
     piglog_mode/1,
+    piglog_terminates/1,
     declare_mode/1,
     piglog_user_mode/2,
     infer_thread_safe_in_module/3,
@@ -44,6 +45,7 @@
 :- dynamic piglog_user_cost/2.
 :- dynamic piglog_user_long/1.
 :- dynamic piglog_user_mode/2.
+:- dynamic piglog_user_terminates/1.
 
 %% declare_mode(+Spec), e.g. declare_mode(chain(+, -)): which arguments of a
 %% predicate are bound when it is called (+), used by the transformer to
@@ -67,6 +69,10 @@ piglog_deterministic(I)  :- declare_deterministic(I).
 piglog_cost(I, C)        :- declare_cost(I, C).
 piglog_long(I)           :- declare_long(I).
 piglog_mode(Spec)        :- declare_mode(Spec).
+%% piglog_terminates(+Indicator): the predicate terminates (its whole search
+%% is finite). Only the proof checker uses it, and records it as an
+%% assumption of every claim that rests on it.
+piglog_terminates(I)     :- retractall(piglog_user_terminates(I)), assertz(piglog_user_terminates(I)).
 
 %% ─── Known built-in safety database ─────────────────────────────────────────
 

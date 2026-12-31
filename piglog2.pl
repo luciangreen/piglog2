@@ -6,8 +6,9 @@
 %% and inserts direct concurrent constructs where sections are long enough and
 %% concurrency is appropriate. It can output, run, or output and run generated
 %% Piglog code. Generated code contains fixed concurrency decisions rather than
-%% Piglog runtime scheduling or profitability heuristics. Piglog 2 does not
-%% formally verify semantic equivalence.
+%% Piglog runtime scheduling or profitability heuristics. piglog_write_proved/2
+%% also writes a proof of what each converted clause is equivalent to, checked
+%% by piglog2_proof (see docs/proof_rules.md).
 %%
 %% Usage:
 %%   ?- use_module(piglog2).
@@ -44,6 +45,13 @@
     %% User declarations (also available from piglog2_safety)
     piglog_minimum_concurrent_time/1,
     piglog_max_threads/1,
+    %% Proofs (piglog2_proof)
+    piglog_prove/3,
+    piglog_prove/4,
+    piglog_write_proved/2,
+    piglog_write_proved/3,
+    piglog_proof_check/3,
+    piglog_proof_report/1,
     %% Alternative interface
     piglog/2,
     piglog/3
@@ -59,6 +67,7 @@
 :- use_module(piglog2_loader).
 :- use_module(piglog2_report).
 :- use_module(piglog2_calibrate).
+:- use_module(piglog2_proof).
 
 :- use_module(library(thread)).
 :- use_module(library(apply)).
@@ -211,6 +220,72 @@ write_clause_to_stream(Stream, Term) :-
     write_term(Stream, Copy, [quoted(true), numbervars(true)]),
     write(Stream, '.'),
     nl(Stream).
+
+%% ─── Proofs ──────────────────────────────────────────────────────────────────
+
+%% piglog_prove(+Source, -Proof, -Generated)
+%% piglog_prove(+Source, -Proof, -Generated, +Options)
+%% Convert Source and derive a claim for every clause (piglog2_proof). A
+%% conversion with no claim (not pure, not independent, or a reordering the
+%% rules cannot justify) is replaced by its source clause, and recorded as
+%% reverted(Reason).
+piglog_prove(Source, Proof, Generated) :-
+    piglog_prove(Source, Proof, Generated, []).
+
+piglog_prove(Source, Proof, Generated, Options) :-
+    read_source(Source, SrcTerms),
+    do_convert(terms(SrcTerms), Options, Converted, _Helpers, _Reports),
+    derive_proof(SrcTerms, Converted, Proof, Generated).
+
+%% piglog_write_proved(+Source, +OutputFile)
+%% piglog_write_proved(+Source, +OutputFile, +Options)
+%% Write the converted program to OutputFile and its proof to
+%% OutputFile.proof. Both files are read back and the proof is checked
+%% against the source; if the check fails, both files are deleted.
+piglog_write_proved(Source, OutputFile) :-
+    piglog_write_proved(Source, OutputFile, []).
+
+piglog_write_proved(Source, OutputFile, Options) :-
+    read_source(Source, SrcTerms),
+    piglog_prove(terms(SrcTerms), Proof, Generated, Options),
+    atom_concat(OutputFile, '.proof', ProofFile),
+    write_terms_file(OutputFile, Generated,
+        [ "Piglog 2: generated SWI-Prolog source.",
+          "Every converted clause has a claim in the .proof file, checked by piglog2_proof."
+        ], [(:- use_module(library(thread)))]),
+    write_terms_file(ProofFile, Proof,
+        [ "Piglog 2 proof: one step per clause, in order.",
+          "Check with piglog_proof_check(Source, Generated, Proof)."
+        ], []),
+    read_terms_file(OutputFile, GenBack),
+    read_terms_file(ProofFile, ProofBack),
+    (   proof_check_terms(SrcTerms, GenBack, ProofBack)
+    ->  format("Piglog 2: written ~w and ~w (proof checked)~n", [OutputFile, ProofFile])
+    ;   catch(delete_file(OutputFile), _, true),
+        catch(delete_file(ProofFile), _, true),
+        throw(piglog2_error(proof_rejected, OutputFile))
+    ).
+
+%% piglog_proof_check(+SourceFile, +GeneratedFile, +ProofFile)
+piglog_proof_check(SourceFile, GeneratedFile, ProofFile) :-
+    proof_check_files(SourceFile, GeneratedFile, ProofFile).
+
+%% piglog_proof_report(+Source): print the claim for each converted clause.
+piglog_proof_report(Source) :-
+    piglog_prove(Source, [_|Steps], _),
+    forall(member(clause(I, PI, Claim), Steps),
+           ( Claim == unchanged -> true
+           ; format("clause ~w (~w): ~q~n", [I, PI, Claim]) )).
+
+write_terms_file(File, Terms, Comments, Extra) :-
+    setup_call_cleanup(
+        open(File, write, S),
+        (   forall(member(C, Comments), format(S, "% ~w~n", [C])),
+            nl(S),
+            forall(member(T, Extra), portray_clause(S, T)),
+            forall(member(T, Terms), portray_clause(S, T))
+        ),
+        close(S)).
 
 %% ─── piglog_report/1,2 ───────────────────────────────────────────────────────
 
